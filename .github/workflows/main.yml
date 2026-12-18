@@ -89,6 +89,7 @@ jobs:
 
           mkdir -p "$PSB/src/mesa"
           mkdir -p "$PSB/build/mesa"
+          mkdir -p "$PSB/sysroot"
 
           test -d "$RUNNER_TEMP/ps4-artifact/sysroot"
           test -d "$RUNNER_TEMP/ps4-artifact/mesa"
@@ -99,7 +100,7 @@ jobs:
           cp -a "$RUNNER_TEMP/ps4-artifact/mesa/." \
             "$PSB/build/mesa/"
 
-          echo "=== TAMAÑO DE MESA RESTAURADA ==="
+          echo "=== TAMAÑO DE MESA ==="
           du -sh "$PSB/build/mesa"
 
           echo "=== OBJETOS DE MESA ==="
@@ -179,7 +180,6 @@ jobs:
           sed -i 's|-DGODOT_LIBS="$LIBS"|-DGODOT_LIBS="$LIBS" -DPS4_KIT_NETFS=OFF|' \
             platform/ps4/build.sh
 
-          echo "=== CONFIGURACION ==="
           grep 'PS4_KIT_NETFS=OFF' platform/ps4/build.sh
 
       - name: Comprobar herramientas
@@ -199,7 +199,13 @@ jobs:
           PS4_MESA_BUILD: ${{ runner.temp }}/ps4kit-build/build/mesa
           JOBS: 2
         run: |
-          bash platform/ps4/build.sh template_release
+          bash platform/ps4/build.sh template_release || {
+            echo "========== ERROR DE NINJA =========="
+            cat bin/ps4/build-template_release.build.log || true
+            echo "========== ERROR DE CMAKE =========="
+            cat bin/ps4/build-template_release.configure.log || true
+            exit 1
+          }
         working-directory: godot-ps4
 
       - name: Comprobar archivos PS4
