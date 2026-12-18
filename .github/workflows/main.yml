@@ -17,10 +17,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            git curl wget python3 python3-setuptools \
+            git curl wget python3 python3-setuptools python3-venv \
             cmake ninja-build build-essential \
             pacman-package-manager \
-            libarchive-tools autoconf libtool nasm
+            libarchive-tools autoconf libtool nasm \
+            glslang-tools pkg-config
 
       - name: Instalar LLVM 21
         run: |
@@ -56,6 +57,7 @@ jobs:
           llvm-ar-21 --version
           cmake --version
           ninja --version
+          glslangValidator --version
           test -f /opt/pacbrew/ps4/openorbis/ps4vars.sh
 
       - name: Preparar directorios
@@ -84,9 +86,78 @@ jobs:
         run: |
           test -f "$RUNNER_TEMP/ps4kit-build/sysroot/lib/libc++.a"
           test -f "$RUNNER_TEMP/ps4kit-build/sysroot/lib/libc++abi.a"
-          echo "LIBC++ COMPILADA CORRECTAMENTE"
-          ls -lh "$RUNNER_TEMP/ps4kit-build/sysroot/lib/"
+          echo "SYSROOT Y LIBC++ CORRECTOS"
+
+      - name: Compilar Mesa RADV
+        env:
+          PS4_KIT: ${{ github.workspace }}/ps4-kit
+          PSB: ${{ runner.temp }}/ps4kit-build
+          OPENORBIS: /opt/pacbrew/ps4/openorbis
+          PS4_SYSROOT: ${{ runner.temp }}/ps4kit-build/sysroot
+          PS4_MESA_BUILD: ${{ runner.temp }}/ps4kit-build/build/mesa
+          JOBS: 2
+        run: |
+          bash "$PS4_KIT/gpu/build-mesa.sh"
+
+      - name: Comprobar bibliotecas Mesa
+        run: |
+          MESA="$RUNNER_TEMP/ps4kit-build/build/mesa"
+
+          test -f "$MESA/src/amd/vulkan/libvulkan_radeon.a"
+          test -f "$MESA/src/amd/common/libamd_common.a"
+          test -f "$MESA/src/amd/compiler/libaco.a"
+          test -f "$MESA/src/amd/addrlib/libaddrlib.a"
+          test -f "$MESA/src/vulkan/util/libvulkan_util.a"
+
+          echo "MESA RADV COMPILADA CORRECTAMENTE"
+
+      - name: Preparar archivos para guardar
+        if: success()
+        run: |
+          mkdir -p "$RUNNER_TEMP/ps4-artifact/sysroot"
+          mkdir -p "$RUNNER_TEMP/ps4-artifact/mesa"
+
+          cp -a "$RUNNER_TEMP/ps4kit-build/sysroot/." \
+            "$RUNNER_TEMP/ps4-artifact/sysroot/"
+
+          cd "$RUNNER_TEMP/ps4kit-build/build/mesa"
+
+          for f in \
+            src/amd/vulkan/libvulkan_radeon.a \
+            src/amd/common/libamd_common.a \
+            src/amd/compiler/libaco.a \
+            src/amd/addrlib/libaddrlib.a \
+            src/vulkan/util/libvulkan_util.a \
+            src/compiler/spirv/libvtn.a \
+            src/compiler/nir/libnir.a \
+            src/compiler/libcompiler.a \
+            src/util/libxmlconfig.a \
+            src/util/libmesa_util.a \
+            src/util/libmesa_util_simd.a \
+            src/util/libmesa_util_clflush.a \
+            src/util/libmesa_util_clflushopt.a \
+            src/util/libparson.a \
+            src/util/blake3/libblake3.a \
+            src/c11/impl/libmesa_util_c11.a
+          do
+            mkdir -p "$RUNNER_TEMP/ps4-artifact/mesa/$(dirname "$f")"
+            cp "$f" "$RUNNER_TEMP/ps4-artifact/mesa/$f"
+          done
+
+      - name: Guardar bibliotecas compiladas
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-SYSROOT-MESA
+          path: ${{ runner.temp }}/ps4-artifact/
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Resultado
+        if: success()
         run: |
-          echo "SYSROOT Y LIBC++ PREPARADOS"
+          echo "=================================="
+          echo "SYSROOT Y LIBC++: CORRECTOS"
+          echo "MESA RADV: CORRECTA"
+          echo "ARTEFACTO GUARDADO"
+          echo "=================================="
