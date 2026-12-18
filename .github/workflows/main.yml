@@ -12,27 +12,35 @@ jobs:
       - name: Descargar nuestro juego
         uses: actions/checkout@v4
 
-      - name: Instalar herramientas básicas
+      - name: Instalar herramientas de Ubuntu
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            git curl wget python3 \
-            cmake ninja-build build-essential
+            git curl wget python3 python3-setuptools \
+            cmake ninja-build build-essential \
+            pacman-package-manager makepkg \
+            libarchive-tools autoconf libtool nasm
 
-      - name: Comprobar acceso a ps4-kit
+      - name: Configurar PacBrew
+        run: |
+          printf '\n[pacbrew]\nSigLevel = Optional TrustAll\nServer = https://pacman.mydedibox.fr/pacbrew/packages/\n' | sudo tee -a /etc/pacman.conf
+          sudo pacman -Sy --noconfirm
+
+      - name: Instalar OpenOrbis
+        run: |
+          sudo pacman -S --noconfirm ps4-openorbis ps4-openorbis-portlibs
+
+      - name: Comprobar OpenOrbis
+        run: |
+          test -f /opt/pacbrew/ps4/openorbis/ps4vars.sh
+          ls -la /opt/pacbrew/ps4/openorbis
+          echo "OPENORBIS INSTALADO"
+
+      - name: Descargar ps4-kit
         run: |
           git clone --depth 1 https://github.com/iHaiDeeZ/ps4-kit.git
           test -f ps4-kit/toolchain/env.sh
           test -f ps4-kit/toolchain/prepare-sysroot.sh
-          test -f ps4-kit/gpu/build-mesa.sh
-          echo "ps4-kit descargado correctamente"
-
-      - name: Comprobar acceso a Godot PS4
-        run: |
-          git clone --depth 1 --branch ps4 \
-            https://github.com/iHaiDeeZ/godot.git godot-ps4
-          test -f godot-ps4/platform/ps4/build.sh
-          echo "Godot PS4 descargado correctamente"
 
       - name: Resultado
-        run: echo "PRUEBA INICIAL COMPLETADA"
+        run: echo "PRUEBA DE OPENORBIS COMPLETADA"
