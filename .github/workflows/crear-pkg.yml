@@ -28,7 +28,7 @@ jobs:
           sudo pacman -Sy --noconfirm
           sudo pacman -S --noconfirm ps4-openorbis ps4-openorbis-portlibs
 
-      - name: Descargar herramientas oficiales de empaquetado
+      - name: Descargar herramientas de empaquetado
         run: |
           set -euo pipefail
 
@@ -48,8 +48,6 @@ jobs:
 
           mkdir pkgtool
           unzip -q pkgtool.zip -d pkgtool
-
-          chmod +x create-gp4/* pkgtool/PkgTool.Core
 
           find "$RUNNER_TEMP/orbis-tools" -type f
 
@@ -96,17 +94,17 @@ jobs:
           cp eboot.pck "$STAGE/eboot.pck"
           cp sce_sys/icon0.png "$STAGE/sce_sys/icon0.png"
 
-          echo "Archivos preparados:"
+          echo "=== ARCHIVOS PREPARADOS ==="
           find "$STAGE" -type f -printf '%P %s bytes\n'
 
-      - name: Crear param.sfo válido
-        env:
-          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
+      - name: Crear param.sfo
         run: |
           set -euo pipefail
 
           TOOL="$RUNNER_TEMP/orbis-tools/pkgtool/PkgTool.Core"
           SFO="$GITHUB_WORKSPACE/stage/sce_sys/param.sfo"
+
+          chmod +x "$TOOL"
 
           "$TOOL" sfo_new "$SFO"
 
@@ -135,12 +133,9 @@ jobs:
           set -euo pipefail
 
           STAGE="$GITHUB_WORKSPACE/stage"
-          TOOL="$RUNNER_TEMP/orbis-tools/create-gp4/create-gp4"
 
-          if [ ! -f "$TOOL" ]; then
-            TOOL="$(find "$RUNNER_TEMP/orbis-tools/create-gp4" \
-              -type f -name create-gp4 -print -quit)"
-          fi
+          TOOL="$(find "$RUNNER_TEMP/orbis-tools/create-gp4" \
+            -type f -name create-gp4 -print -quit)"
 
           test -n "$TOOL"
           chmod +x "$TOOL"
@@ -149,16 +144,22 @@ jobs:
 
           cd "$STAGE"
 
+          FILES="$(find . -type f ! -name pkg.gp4 \
+            | sed 's|^\./||' | sort | tr '\n' ' ')"
+
+          echo "=== ARCHIVOS DEL PAQUETE ==="
+          echo "$FILES"
+
           "$TOOL" \
             -out pkg.gp4 \
             --content-id="$CONTENT_ID" \
-            --path .
+            --files "$FILES"
 
           test -s pkg.gp4
 
+          echo "MANIFIESTO GP4 GENERADO"
+
       - name: Construir PKG
-        env:
-          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
         run: |
           set -euo pipefail
 
