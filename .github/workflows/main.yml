@@ -57,14 +57,19 @@ jobs:
           cmake --version
           ninja --version
           test -f /opt/pacbrew/ps4/openorbis/ps4vars.sh
-          echo "HERRAMIENTAS COMPROBADAS"
 
-      - name: Preparar directorios de compilacion
+      - name: Preparar directorios
         run: |
-          mkdir -p "$HOME/ps4kit-build/src"
-          mkdir -p "$HOME/ps4kit-build/build"
-          mkdir -p "$HOME/ps4kit-build/out"
-          mkdir -p "$HOME/ps4kit-build/logs"
+          mkdir -p "$RUNNER_TEMP/ps4kit-build/src"
+          mkdir -p "$RUNNER_TEMP/ps4kit-build/build"
+          mkdir -p "$RUNNER_TEMP/ps4kit-build/out"
+          mkdir -p "$RUNNER_TEMP/ps4kit-build/logs"
+
+      - name: Corregir permisos de scripts
+        run: |
+          chmod +x ps4-kit/toolchain/*.sh
+          chmod +x ps4-kit/scripts/*.sh
+          chmod +x ps4-kit/gpu/*.sh
 
       - name: Construir sysroot y libc++
         env:
@@ -73,7 +78,6 @@ jobs:
           OPENORBIS: /opt/pacbrew/ps4/openorbis
           JOBS: 2
         run: |
-          mkdir -p "$PSB/src" "$PSB/build" "$PSB/out" "$PSB/logs"
           bash "$PS4_KIT/toolchain/build-libcxx.sh"
 
       - name: Comprobar bibliotecas PS4
@@ -85,6 +89,4 @@ jobs:
 
       - name: Resultado
         run: |
-          echo "=================================="
           echo "SYSROOT Y LIBC++ PREPARADOS"
-          echo "=================================="
