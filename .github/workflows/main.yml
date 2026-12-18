@@ -1,0 +1,38 @@
+
+name: Preparar entorno PS4
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diagnostico:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Descargar nuestro juego
+        uses: actions/checkout@v4
+
+      - name: Instalar herramientas básicas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git curl wget python3 \
+            cmake ninja-build build-essential
+
+      - name: Comprobar acceso a ps4-kit
+        run: |
+          git clone --depth 1 https://github.com/iHaiDeeZ/ps4-kit.git
+          test -f ps4-kit/toolchain/env.sh
+          test -f ps4-kit/toolchain/prepare-sysroot.sh
+          test -f ps4-kit/gpu/build-mesa.sh
+          echo "ps4-kit descargado correctamente"
+
+      - name: Comprobar acceso a Godot PS4
+        run: |
+          git clone --depth 1 --branch ps4 \
+            https://github.com/iHaiDeeZ/godot.git godot-ps4
+          test -f godot-ps4/platform/ps4/build.sh
+          echo "Godot PS4 descargado correctamente"
+
+      - name: Resultado
+        run: echo "PRUEBA INICIAL COMPLETADA"
