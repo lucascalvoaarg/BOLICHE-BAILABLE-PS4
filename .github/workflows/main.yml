@@ -39,12 +39,11 @@ jobs:
           printf '\n[pacbrew]\nSigLevel = Optional TrustAll\nServer = https://pacman.mydedibox.fr/pacbrew/packages/\n' | sudo tee -a /etc/pacman.conf
           sudo pacman -Sy --noconfirm
 
-      - name: Instalar OpenOrbis y Zlib
+      - name: Instalar OpenOrbis
         run: |
           sudo pacman -S --noconfirm \
             ps4-openorbis \
-            ps4-openorbis-portlibs \
-            zlib
+            ps4-openorbis-portlibs
 
       - name: Descargar ps4-kit
         run: |
@@ -69,12 +68,12 @@ jobs:
             --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .workflow_run.id')"
 
           if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
-            echo "No se encontró el artefacto PS4-SYSROOT-MESA."
+            echo "ERROR: No se encontró PS4-SYSROOT-MESA."
             exit 1
           fi
 
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "Se utilizará la ejecución: $RUN_ID"
+          echo "Ejecución encontrada: $RUN_ID"
 
       - name: Recuperar bibliotecas anteriores
         uses: actions/download-artifact@v4
@@ -111,34 +110,64 @@ jobs:
 
           echo "SYSROOT Y MESA RESTAURADOS"
 
-      - name: Preparar Zlib en el sysroot
+      - name: Diagnosticar Zlib
+        run: |
+          echo "================================"
+          echo "PAQUETES ZLIB EN PACBREW"
+          echo "================================"
+
+          sudo pacman -Sl pacbrew | grep -Ei 'zlib|zlib-ng|libz' || true
+
+          echo "================================"
+          echo "BUSCANDO LIBZ.A EN OPENORBIS"
+          echo "================================"
+
+          find /opt/pacbrew/ps4 -type f \
+            \( -name 'libz.a' -o -name 'zlib.h' \) -print
+
+          echo "================================"
+          echo "BUSCANDO LIBZ.A EN SYSROOT"
+          echo "================================"
+
+          find "$RUNNER_TEMP/ps4kit-build/sysroot" \
+            -type f \( -name 'libz.a' -o -name 'zlib.h' \) -print
+
+          echo "================================"
+          echo "FIN DEL DIAGNOSTICO"
+          echo "================================"
+
+      - name: Preparar Zlib
         run: |
           SYSROOT="$RUNNER_TEMP/ps4kit-build/sysroot"
 
           mkdir -p "$SYSROOT/lib"
           mkdir -p "$SYSROOT/include"
 
-          ZLIB_LIB="$(find /opt/pacbrew/ps4 -type f -name libz.a -print -quit)"
+          ZLIB_LIB="$(find /opt/pacbrew/ps4 "$SYSROOT" \
+            -type f -name libz.a -print -quit)"
 
           if [ -z "$ZLIB_LIB" ]; then
-            echo "ERROR: No se encontró libz.a en OpenOrbis."
-            find /opt/pacbrew/ps4 -iname '*zlib*' -o -name 'libz*'
+            echo "ERROR: Todavía no encontramos libz.a."
+            echo "No iniciaremos una compilación que sabemos que fallará."
             exit 1
           fi
 
-          echo "Zlib encontrada: $ZLIB_LIB"
-          cp "$ZLIB_LIB" "$SYSROOT/lib/libz.a"
+          if [ "$ZLIB_LIB" != "$SYSROOT/lib/libz.a" ]; then
+            cp "$ZLIB_LIB" "$SYSROOT/lib/libz.a"
+          fi
 
-          ZLIB_HEADER="$(find /opt/pacbrew/ps4 -type f -name zlib.h -print -quit)"
+          ZLIB_HEADER="$(find /opt/pacbrew/ps4 "$SYSROOT" \
+            -type f -name zlib.h -print -quit)"
 
-          if [ -n "$ZLIB_HEADER" ]; then
+          if [ -n "$ZLIB_HEADER" ] && \
+             [ "$ZLIB_HEADER" != "$SYSROOT/include/zlib.h" ]; then
             cp "$ZLIB_HEADER" "$SYSROOT/include/zlib.h"
           fi
 
           test -f "$SYSROOT/lib/libz.a"
           ls -lh "$SYSROOT/lib/libz.a"
 
-          echo "ZLIB PREPARADA CORRECTAMENTE"
+          echo "ZLIB PREPARADA"
 
       - name: Comprobar herramientas
         run: |
