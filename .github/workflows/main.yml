@@ -73,9 +73,9 @@ jobs:
           fi
 
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "Ejecución encontrada: $RUN_ID"
+          echo "Mesa encontrada en ejecución: $RUN_ID"
 
-      - name: Recuperar bibliotecas anteriores
+      - name: Descargar Mesa completa
         uses: actions/download-artifact@v4
         with:
           name: PS4-SYSROOT-MESA
@@ -83,32 +83,50 @@ jobs:
           run-id: ${{ steps.mesa.outputs.run_id }}
           github-token: ${{ github.token }}
 
-      - name: Restaurar sysroot y Mesa
+      - name: Restaurar sysroot y compilación Mesa
         run: |
           export PSB="$RUNNER_TEMP/ps4kit-build"
 
           mkdir -p "$PSB/src/mesa"
           mkdir -p "$PSB/build/mesa"
 
-          cp -a "$RUNNER_TEMP/ps4-artifact/sysroot" "$PSB/"
+          test -d "$RUNNER_TEMP/ps4-artifact/sysroot"
+          test -d "$RUNNER_TEMP/ps4-artifact/mesa"
+
+          cp -a "$RUNNER_TEMP/ps4-artifact/sysroot/." \
+            "$PSB/sysroot/"
 
           cp -a "$RUNNER_TEMP/ps4-artifact/mesa/." \
             "$PSB/build/mesa/"
 
-          git -C "$PSB/src/mesa" init
-          git -C "$PSB/src/mesa" remote add origin \
-            https://gitlab.freedesktop.org/mesa/mesa.git
+          echo "=== TAMAÑO DE MESA RESTAURADA ==="
+          du -sh "$PSB/build/mesa"
 
-          git -C "$PSB/src/mesa" fetch --depth 1 origin \
-            refs/tags/mesa-26.0.8:refs/tags/mesa-26.0.8
+          echo "=== OBJETOS DE MESA ==="
+          find "$PSB/build/mesa" -type f -name '*.o' | wc -l
 
-          git -C "$PSB/src/mesa" checkout mesa-26.0.8
+          echo "=== BIBLIOTECA RADV ==="
+          ls -lh "$PSB/build/mesa/src/amd/vulkan/libvulkan_radeon.a"
 
           test -f "$PSB/sysroot/lib/libc++.a"
+          test -f "$PSB/sysroot/lib/libc++abi.a"
           test -f "$PSB/build/mesa/src/amd/vulkan/libvulkan_radeon.a"
-          test -f "$PSB/src/mesa/include/vulkan/vulkan.h"
 
-          echo "SYSROOT Y MESA RESTAURADOS"
+          echo "MESA Y SYSROOT RESTAURADOS"
+
+      - name: Restaurar fuentes de Mesa
+        run: |
+          git -C "$RUNNER_TEMP/ps4kit-build/src/mesa" init
+
+          git -C "$RUNNER_TEMP/ps4kit-build/src/mesa" remote add origin \
+            https://gitlab.freedesktop.org/mesa/mesa.git
+
+          git -C "$RUNNER_TEMP/ps4kit-build/src/mesa" fetch --depth 1 origin \
+            refs/tags/mesa-26.0.8:refs/tags/mesa-26.0.8
+
+          git -C "$RUNNER_TEMP/ps4kit-build/src/mesa" checkout mesa-26.0.8
+
+          test -f "$RUNNER_TEMP/ps4kit-build/src/mesa/include/vulkan/vulkan.h"
 
       - name: Preparar Zlib
         run: |
@@ -161,8 +179,16 @@ jobs:
           sed -i 's|-DGODOT_LIBS="$LIBS"|-DGODOT_LIBS="$LIBS" -DPS4_KIT_NETFS=OFF|' \
             platform/ps4/build.sh
 
-          echo "Comprobando configuración:"
+          echo "=== CONFIGURACION ==="
           grep 'PS4_KIT_NETFS=OFF' platform/ps4/build.sh
+
+      - name: Comprobar herramientas
+        run: |
+          clang-21 --version
+          scons --version
+          cmake --version
+          ninja --version
+          glslangValidator --version
 
       - name: Compilar Godot PS4
         env:
