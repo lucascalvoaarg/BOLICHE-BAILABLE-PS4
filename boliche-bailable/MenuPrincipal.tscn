@@ -1,0 +1,77 @@
+[gd_scene format=3 uid="uid://dmaaoxhrhpcpc"]
+
+[ext_resource type="Script" uid="uid://dpt8fuxqonr04" path="res://scrips/menu_principal.gd" id="1_0oe1n"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_0oe1n"]
+bg_color = Color(0.14509805, 0.07058824, 0.23921569, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.627451, 0.1254902, 0.9411765, 1)
+
+[node name="MenuPrincipal" type="Control" unique_id=1528658454]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_0oe1n")
+
+[node name="fondo" type="ColorRect" parent="." unique_id=457670740]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.03529412, 0.03529412, 0.078431375, 1)
+
+[node name="centro" type="CenterContainer" parent="." unique_id=1949684004]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="contenedor" type="VBoxContainer" parent="centro" unique_id=905020641]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Titulo" type="Label" parent="centro/contenedor" unique_id=1623366012]
+layout_mode = 2
+theme_override_colors/font_color = Color(0, 0.8509804, 1, 1)
+theme_override_colors/font_shadow_color = Color(0.5019608, 0, 1, 1)
+theme_override_font_sizes/font_size = 48
+text = "	BOLICHE BAILABLE"
+
+[node name="version" type="Label" parent="centro/contenedor" unique_id=2070006214]
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.6666667, 0.6666667, 0.6666667, 1)
+text = "beta 0.0.1"
+
+[node name="jugar" type="Button" parent="centro/contenedor" unique_id=1060814591]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_0oe1n")
+text = "JUGAR"
+
+[node name="Partida Nueva" type="Button" parent="centro/contenedor" unique_id=369910643]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_0oe1n")
+text = "PARIDA NUEVA"
+
+[node name="Cargar" type="Button" parent="centro/contenedor" unique_id=1802237992]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_0oe1n")
+text = "CARGAR"
+
+[node name="Ajustes" type="Button" parent="centro/contenedor" unique_id=60098938]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_0oe1n")
+text = "AJUSTES"

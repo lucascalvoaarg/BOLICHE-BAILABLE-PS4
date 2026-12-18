@@ -1,0 +1,15 @@
+# Godot
+.godot/
+*.translation
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# Archivos temporales
+*.tmp
+*.log
+
+# Compilaciones
+build/
+ps4/output/
