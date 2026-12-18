@@ -1,11 +1,15 @@
 
-name: Preparar entorno PS4
+name: Compilar Godot PS4
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
-  diagnostico:
+  compilar-godot:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
 
@@ -13,15 +17,15 @@ jobs:
       - name: Descargar nuestro juego
         uses: actions/checkout@v4
 
-      - name: Instalar herramientas de Ubuntu
+      - name: Instalar herramientas
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            git curl wget python3 python3-setuptools python3-venv \
-            cmake ninja-build build-essential \
-            pacman-package-manager \
-            libarchive-tools autoconf libtool nasm \
-            glslang-tools pkg-config
+            git curl wget python3 python3-pip \
+            cmake ninja-build build-essential scons \
+            pacman-package-manager libarchive-tools \
+            autoconf libtool nasm pkg-config \
+            glslang-tools
 
       - name: Instalar LLVM 21
         run: |
@@ -41,7 +45,9 @@ jobs:
 
       - name: Descargar ps4-kit
         run: |
-          git clone --depth 1 https://github.com/iHaiDeeZ/ps4-kit.git "$GITHUB_WORKSPACE/ps4-kit"
+          git clone --depth 1 \
+            https://github.com/iHaiDeeZ/ps4-kit.git \
+            "$GITHUB_WORKSPACE/ps4-kit"
 
       - name: Descargar Godot PS4
         run: |
@@ -49,46 +55,51 @@ jobs:
             https://github.com/iHaiDeeZ/godot.git \
             "$GITHUB_WORKSPACE/godot-ps4"
 
+      - name: Recuperar bibliotecas anteriores
+        uses: actions/download-artifact@v4
+        with:
+          name: PS4-SYSROOT-MESA
+          path: ${{ runner.temp }}/ps4-artifact
+          run-id: 501978200963
+          github-token: ${{ github.token }}
+
+      - name: Restaurar sysroot y Mesa
+        run: |
+          export PSB="$RUNNER_TEMP/ps4kit-build"
+
+          mkdir -p "$PSB/src/mesa"
+          mkdir -p "$PSB/build/mesa"
+
+          cp -a "$RUNNER_TEMP/ps4-artifact/sysroot" "$PSB/"
+
+          cp -a "$RUNNER_TEMP/ps4-artifact/mesa/." \
+            "$PSB/build/mesa/"
+
+          git -C "$PSB/src/mesa" init
+          git -C "$PSB/src/mesa" remote add origin \
+            https://gitlab.freedesktop.org/mesa/mesa.git
+
+          git -C "$PSB/src/mesa" fetch --depth 1 origin \
+            refs/tags/mesa-26.0.8:refs/tags/mesa-26.0.8
+
+          git -C "$PSB/src/mesa" checkout mesa-26.0.8
+
+          test -f "$PSB/sysroot/lib/libc++.a"
+          test -f "$PSB/build/mesa/src/amd/vulkan/libvulkan_radeon.a"
+          test -f "$PSB/src/mesa/include/vulkan/vulkan.h"
+
+          echo "SYSROOT Y MESA RESTAURADOS"
+
       - name: Comprobar herramientas
         run: |
           clang-21 --version
-          clang++-21 --version
-          ld.lld-21 --version
-          llvm-ar-21 --version
+          scons --version
           cmake --version
           ninja --version
           glslangValidator --version
           test -f /opt/pacbrew/ps4/openorbis/ps4vars.sh
 
-      - name: Preparar directorios
-        run: |
-          mkdir -p "$RUNNER_TEMP/ps4kit-build/src"
-          mkdir -p "$RUNNER_TEMP/ps4kit-build/build"
-          mkdir -p "$RUNNER_TEMP/ps4kit-build/out"
-          mkdir -p "$RUNNER_TEMP/ps4kit-build/logs"
-
-      - name: Corregir permisos de scripts
-        run: |
-          chmod +x ps4-kit/toolchain/*.sh
-          chmod +x ps4-kit/scripts/*.sh
-          chmod +x ps4-kit/gpu/*.sh
-
-      - name: Construir sysroot y libc++
-        env:
-          PS4_KIT: ${{ github.workspace }}/ps4-kit
-          PSB: ${{ runner.temp }}/ps4kit-build
-          OPENORBIS: /opt/pacbrew/ps4/openorbis
-          JOBS: 2
-        run: |
-          bash "$PS4_KIT/toolchain/build-libcxx.sh"
-
-      - name: Comprobar bibliotecas PS4
-        run: |
-          test -f "$RUNNER_TEMP/ps4kit-build/sysroot/lib/libc++.a"
-          test -f "$RUNNER_TEMP/ps4kit-build/sysroot/lib/libc++abi.a"
-          echo "SYSROOT Y LIBC++ CORRECTOS"
-
-      - name: Compilar Mesa RADV
+      - name: Preparar entorno PS4
         env:
           PS4_KIT: ${{ github.workspace }}/ps4-kit
           PSB: ${{ runner.temp }}/ps4kit-build
@@ -97,67 +108,43 @@ jobs:
           PS4_MESA_BUILD: ${{ runner.temp }}/ps4kit-build/build/mesa
           JOBS: 2
         run: |
-          bash "$PS4_KIT/gpu/build-mesa.sh"
+          mkdir -p "$PSB/src" "$PSB/build" "$PSB/out" "$PSB/logs"
+          chmod +x "$PS4_KIT/toolchain/"*.sh
+          chmod +x "$PS4_KIT/scripts/"*.sh
+          chmod +x "$PS4_KIT/gpu/"*.sh
 
-      - name: Comprobar bibliotecas Mesa
+      - name: Compilar Godot PS4
+        env:
+          PS4_KIT: ${{ github.workspace }}/ps4-kit
+          PSB: ${{ runner.temp }}/ps4kit-build
+          OPENORBIS: /opt/pacbrew/ps4/openorbis
+          PS4_SYSROOT: ${{ runner.temp }}/ps4kit-build/sysroot
+          PS4_MESA_BUILD: ${{ runner.temp }}/ps4kit-build/build/mesa
+          JOBS: 2
         run: |
-          MESA="$RUNNER_TEMP/ps4kit-build/build/mesa"
+          bash platform/ps4/build.sh template_release
 
-          test -f "$MESA/src/amd/vulkan/libvulkan_radeon.a"
-          test -f "$MESA/src/amd/common/libamd_common.a"
-          test -f "$MESA/src/amd/compiler/libaco.a"
-          test -f "$MESA/src/amd/addrlib/libaddrlib.a"
-          test -f "$MESA/src/vulkan/util/libvulkan_util.a"
+        working-directory: godot-ps4
 
-          echo "MESA RADV COMPILADA CORRECTAMENTE"
-
-      - name: Preparar archivos para guardar
-        if: success()
+      - name: Comprobar archivos PS4
         run: |
-          mkdir -p "$RUNNER_TEMP/ps4-artifact/sysroot"
-          mkdir -p "$RUNNER_TEMP/ps4-artifact/mesa"
+          OUT="$GITHUB_WORKSPACE/godot-ps4/bin/ps4/template_release"
 
-          cp -a "$RUNNER_TEMP/ps4kit-build/sysroot/." \
-            "$RUNNER_TEMP/ps4-artifact/sysroot/"
+          test -f "$OUT/eboot.bin"
+          test -f "$OUT/godot.elf"
+          test -f "$OUT/godot.oelf"
 
-          cd "$RUNNER_TEMP/ps4kit-build/build/mesa"
+          ls -lh "$OUT"
 
-          for f in \
-            src/amd/vulkan/libvulkan_radeon.a \
-            src/amd/common/libamd_common.a \
-            src/amd/compiler/libaco.a \
-            src/amd/addrlib/libaddrlib.a \
-            src/vulkan/util/libvulkan_util.a \
-            src/compiler/spirv/libvtn.a \
-            src/compiler/nir/libnir.a \
-            src/compiler/libcompiler.a \
-            src/util/libxmlconfig.a \
-            src/util/libmesa_util.a \
-            src/util/libmesa_util_simd.a \
-            src/util/libmesa_util_clflush.a \
-            src/util/libmesa_util_clflushopt.a \
-            src/util/libparson.a \
-            src/util/blake3/libblake3.a \
-            src/c11/impl/libmesa_util_c11.a
-          do
-            mkdir -p "$RUNNER_TEMP/ps4-artifact/mesa/$(dirname "$f")"
-            cp "$f" "$RUNNER_TEMP/ps4-artifact/mesa/$f"
-          done
-
-      - name: Guardar bibliotecas compiladas
-        if: success()
+      - name: Guardar compilación Godot
         uses: actions/upload-artifact@v4
         with:
-          name: PS4-SYSROOT-MESA
-          path: ${{ runner.temp }}/ps4-artifact/
+          name: GODOT-PS4-TEMPLATE
+          path: godot-ps4/bin/ps4/template_release/
           if-no-files-found: error
           retention-days: 30
 
       - name: Resultado
-        if: success()
         run: |
-          echo "=================================="
-          echo "SYSROOT Y LIBC++: CORRECTOS"
-          echo "MESA RADV: CORRECTA"
-          echo "ARTEFACTO GUARDADO"
-          echo "=================================="
+          echo "GODOT PS4 COMPILADO"
+          echo "EBoot, ELF y OELF comprobados"
