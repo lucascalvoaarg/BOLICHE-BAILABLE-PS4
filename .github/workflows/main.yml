@@ -44,3 +44,19 @@ jobs:
 
       - name: Resultado
         run: echo "PRUEBA DE OPENORBIS COMPLETADA"
+
+
+      - name: Comprobar compilador y herramientas
+        run: |
+          echo "=== CLANG ==="
+          clang-21 --version
+          clang++-21 --version
+
+          echo "=== CMAKE ==="
+          cmake --version
+
+          echo "=== NINJA ==="
+          ninja --version
+
+          echo "=== OPENORBIS ==="
+          ls -la /opt/pacbrew/ps4/openorbis
