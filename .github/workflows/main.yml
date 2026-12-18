@@ -73,6 +73,7 @@ jobs:
           fi
 
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Ejecución encontrada: $RUN_ID"
 
       - name: Recuperar bibliotecas anteriores
         uses: actions/download-artifact@v4
@@ -137,6 +138,7 @@ jobs:
           fi
 
           test -f "$SYSROOT/lib/libz.a"
+          echo "ZLIB PREPARADA"
 
       - name: Preparar entorno PS4
         env:
@@ -153,15 +155,14 @@ jobs:
           chmod +x "$PS4_KIT/scripts/"*.sh
           chmod +x "$PS4_KIT/gpu/"*.sh
 
-      - name: Configurar compilación sin SMB y NFS
+      - name: Desactivar SMB y NFS
+        working-directory: godot-ps4
         run: |
-          grep -n "PS4_KIT_NETFS" \
-            "$GITHUB_WORKSPACE/ps4-kit/ps4-kit.cmake"
+          sed -i 's|-DGODOT_LIBS="$LIBS"|-DGODOT_LIBS="$LIBS" -DPS4_KIT_NETFS=OFF|' \
+            platform/ps4/build.sh
 
-          grep -n "ps4_cmake" \
-            "$GITHUB_WORKSPACE/godot-ps4/platform/ps4/build.sh"
-
-          echo "Se verificará la configuración de red antes del enlazado."
+          echo "Comprobando configuración:"
+          grep 'PS4_KIT_NETFS=OFF' platform/ps4/build.sh
 
       - name: Compilar Godot PS4
         env:
