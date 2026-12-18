@@ -1,1 +1,186 @@
 
+name: Crear PKG PS4
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  crear-pkg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl wget unzip gh pacman-package-manager
+
+      - name: Configurar PacBrew
+        run: |
+          printf '\n[pacbrew]\nSigLevel = Optional TrustAll\nServer = https://pacman.mydedibox.fr/pacbrew/packages/\n' | sudo tee -a /etc/pacman.conf
+          sudo pacman -Sy --noconfirm
+          sudo pacman -S --noconfirm ps4-openorbis ps4-openorbis-portlibs
+
+      - name: Descargar herramientas oficiales de empaquetado
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$RUNNER_TEMP/orbis-tools"
+          cd "$RUNNER_TEMP/orbis-tools"
+
+          curl -fL \
+            https://github.com/OpenOrbis/create-gp4/releases/latest/download/binaries.tar.gz \
+            -o create-gp4.tar.gz
+
+          mkdir create-gp4
+          tar -xzf create-gp4.tar.gz -C create-gp4
+
+          curl -fL \
+            https://github.com/maxton/LibOrbisPkg/releases/download/v0.2/PkgTool.Core-linux-x64-0.2.231.zip \
+            -o pkgtool.zip
+
+          mkdir pkgtool
+          unzip -q pkgtool.zip -d pkgtool
+
+          chmod +x create-gp4/* pkgtool/PkgTool.Core
+
+          find "$RUNNER_TEMP/orbis-tools" -type f
+
+      - name: Buscar compilación Godot
+        id: godot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          RUN_ID="$(gh api \
+            "repos/$REPO/actions/artifacts?name=GODOT-PS4-TEMPLATE&per_page=100" \
+            --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .workflow_run.id')"
+
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "No se encontró GODOT-PS4-TEMPLATE."
+            exit 1
+          fi
+
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Descargar ejecutable Godot
+        uses: actions/download-artifact@v4
+        with:
+          name: GODOT-PS4-TEMPLATE
+          path: ${{ runner.temp }}/godot-template
+          run-id: ${{ steps.godot.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Preparar archivos
+        run: |
+          set -euo pipefail
+
+          STAGE="$GITHUB_WORKSPACE/stage"
+          mkdir -p "$STAGE/sce_sys"
+
+          EBOOT="$(find "$RUNNER_TEMP/godot-template" \
+            -type f -name eboot.bin -print -quit)"
+
+          test -n "$EBOOT"
+          test -f eboot.pck
+          test -f sce_sys/icon0.png
+
+          cp "$EBOOT" "$STAGE/eboot.bin"
+          cp eboot.pck "$STAGE/eboot.pck"
+          cp sce_sys/icon0.png "$STAGE/sce_sys/icon0.png"
+
+          echo "Archivos preparados:"
+          find "$STAGE" -type f -printf '%P %s bytes\n'
+
+      - name: Crear param.sfo válido
+        env:
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
+        run: |
+          set -euo pipefail
+
+          TOOL="$RUNNER_TEMP/orbis-tools/pkgtool/PkgTool.Core"
+          SFO="$GITHUB_WORKSPACE/stage/sce_sys/param.sfo"
+
+          "$TOOL" sfo_new "$SFO"
+
+          set_entry() {
+            "$TOOL" sfo_setentry "$SFO" "$1" \
+              --type "$2" \
+              --maxsize "$3" \
+              --value "$4"
+          }
+
+          set_entry APP_TYPE Integer 4 1
+          set_entry ATTRIBUTE Integer 4 0
+          set_entry CATEGORY Utf8 4 gd
+          set_entry SYSTEM_VER Integer 4 0
+          set_entry APP_VER Utf8 8 0.0.1
+          set_entry CONTENT_ID Utf8 48 IV0000-BOLI00001_00-BOLICHEBAILABLE0
+          set_entry DOWNLOAD_DATA_SIZE Integer 4 0
+          set_entry TITLE Utf8 128 "Boliche Bailable"
+          set_entry TITLE_ID Utf8 12 BOLI00001
+          set_entry VERSION Utf8 8 0.0.1
+
+          test -s "$SFO"
+
+      - name: Crear manifiesto GP4
+        run: |
+          set -euo pipefail
+
+          STAGE="$GITHUB_WORKSPACE/stage"
+          TOOL="$RUNNER_TEMP/orbis-tools/create-gp4/create-gp4"
+
+          if [ ! -f "$TOOL" ]; then
+            TOOL="$(find "$RUNNER_TEMP/orbis-tools/create-gp4" \
+              -type f -name create-gp4 -print -quit)"
+          fi
+
+          test -n "$TOOL"
+          chmod +x "$TOOL"
+
+          CONTENT_ID="IV0000-BOLI00001_00-BOLICHEBAILABLE0"
+
+          cd "$STAGE"
+
+          "$TOOL" \
+            -out pkg.gp4 \
+            --content-id="$CONTENT_ID" \
+            --path .
+
+          test -s pkg.gp4
+
+      - name: Construir PKG
+        env:
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
+        run: |
+          set -euo pipefail
+
+          STAGE="$GITHUB_WORKSPACE/stage"
+          TOOL="$RUNNER_TEMP/orbis-tools/pkgtool/PkgTool.Core"
+
+          mkdir -p "$GITHUB_WORKSPACE/output"
+
+          cd "$STAGE"
+
+          "$TOOL" pkg_build pkg.gp4 "$GITHUB_WORKSPACE/output"
+
+          echo "=== RESULTADO ==="
+          find "$GITHUB_WORKSPACE/output" -type f -name '*.pkg' -ls
+
+          test -n "$(find "$GITHUB_WORKSPACE/output" \
+            -type f -name '*.pkg' -print -quit)"
+
+      - name: Guardar PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOLICHE-BAILABLE-PS4-0.0.1
+          path: output/*.pkg
+          if-no-files-found: error
+          retention-days: 30
