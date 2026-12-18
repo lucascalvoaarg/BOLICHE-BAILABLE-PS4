@@ -7,6 +7,7 @@ on:
 jobs:
   diagnostico:
     runs-on: ubuntu-24.04
+    timeout-minutes: 360
 
     steps:
       - name: Descargar nuestro juego
@@ -37,49 +38,53 @@ jobs:
         run: |
           sudo pacman -S --noconfirm ps4-openorbis ps4-openorbis-portlibs
 
-      - name: Comprobar OpenOrbis
-        run: |
-          test -f /opt/pacbrew/ps4/openorbis/ps4vars.sh
-          ls -la /opt/pacbrew/ps4/openorbis
-          echo "OPENORBIS INSTALADO"
-
       - name: Descargar ps4-kit
         run: |
-          git clone --depth 1 https://github.com/iHaiDeeZ/ps4-kit.git
-          test -f ps4-kit/toolchain/env.sh
-          test -f ps4-kit/toolchain/prepare-sysroot.sh
-          test -f ps4-kit/gpu/build-mesa.sh
-          echo "PS4-KIT DESCARGADO"
+          git clone --depth 1 https://github.com/iHaiDeeZ/ps4-kit.git "$GITHUB_WORKSPACE/ps4-kit"
 
       - name: Descargar Godot PS4
         run: |
-          git clone --depth 1 --branch ps4 https://github.com/iHaiDeeZ/godot.git godot-ps4
-          test -f godot-ps4/platform/ps4/build.sh
-          echo "GODOT PS4 DESCARGADO"
+          git clone --depth 1 --branch ps4 \
+            https://github.com/iHaiDeeZ/godot.git \
+            "$GITHUB_WORKSPACE/godot-ps4"
 
-      - name: Comprobar compilador y herramientas
+      - name: Comprobar herramientas
         run: |
-          echo "=== CLANG ==="
           clang-21 --version
           clang++-21 --version
-
-          echo "=== LLD ==="
           ld.lld-21 --version
-
-          echo "=== LLVM ==="
           llvm-ar-21 --version
-
-          echo "=== CMAKE ==="
           cmake --version
-
-          echo "=== NINJA ==="
           ninja --version
+          test -f /opt/pacbrew/ps4/openorbis/ps4vars.sh
+          echo "HERRAMIENTAS COMPROBADAS"
 
-          echo "=== OPENORBIS ==="
-          ls -la /opt/pacbrew/ps4/openorbis
+      - name: Preparar directorios de compilacion
+        run: |
+          mkdir -p "$HOME/ps4kit-build/src"
+          mkdir -p "$HOME/ps4kit-build/build"
+          mkdir -p "$HOME/ps4kit-build/out"
+          mkdir -p "$HOME/ps4kit-build/logs"
+
+      - name: Construir sysroot y libc++
+        env:
+          PS4_KIT: ${{ github.workspace }}/ps4-kit
+          PSB: ${{ runner.temp }}/ps4kit-build
+          OPENORBIS: /opt/pacbrew/ps4/openorbis
+          JOBS: 2
+        run: |
+          mkdir -p "$PSB/src" "$PSB/build" "$PSB/out" "$PSB/logs"
+          bash "$PS4_KIT/toolchain/build-libcxx.sh"
+
+      - name: Comprobar bibliotecas PS4
+        run: |
+          test -f "$RUNNER_TEMP/ps4kit-build/sysroot/lib/libc++.a"
+          test -f "$RUNNER_TEMP/ps4kit-build/sysroot/lib/libc++abi.a"
+          echo "LIBC++ COMPILADA CORRECTAMENTE"
+          ls -lh "$RUNNER_TEMP/ps4kit-build/sysroot/lib/"
 
       - name: Resultado
         run: |
-          echo "================================"
-          echo "ENTORNO BASICO PREPARADO"
-          echo "================================"
+          echo "=================================="
+          echo "SYSROOT Y LIBC++ PREPARADOS"
+          echo "=================================="
