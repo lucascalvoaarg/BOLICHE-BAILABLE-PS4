@@ -60,7 +60,7 @@ jobs:
         with:
           name: PS4-SYSROOT-MESA
           path: ${{ runner.temp }}/ps4-artifact
-          run-id: 501978200963
+          run-id: 50198200963
           github-token: ${{ github.token }}
 
       - name: Restaurar sysroot y Mesa
@@ -123,7 +123,6 @@ jobs:
           JOBS: 2
         run: |
           bash platform/ps4/build.sh template_release
-
         working-directory: godot-ps4
 
       - name: Comprobar archivos PS4
