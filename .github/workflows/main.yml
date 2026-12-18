@@ -25,7 +25,7 @@ jobs:
             cmake ninja-build build-essential scons \
             pacman-package-manager libarchive-tools \
             autoconf libtool nasm pkg-config \
-            glslang-tools
+            glslang-tools gh
 
       - name: Instalar LLVM 21
         run: |
@@ -63,8 +63,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          sudo apt-get install -y gh
-
           RUN_ID="$(gh api \
             "repos/$REPO/actions/artifacts?name=PS4-SYSROOT-MESA&per_page=100" \
             --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .workflow_run.id')"
@@ -75,7 +73,6 @@ jobs:
           fi
 
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "Ejecución encontrada: $RUN_ID"
 
       - name: Recuperar bibliotecas anteriores
         uses: actions/download-artifact@v4
@@ -140,7 +137,6 @@ jobs:
           fi
 
           test -f "$SYSROOT/lib/libz.a"
-          echo "ZLIB PREPARADA"
 
       - name: Preparar entorno PS4
         env:
@@ -157,7 +153,17 @@ jobs:
           chmod +x "$PS4_KIT/scripts/"*.sh
           chmod +x "$PS4_KIT/gpu/"*.sh
 
-      - name: Diagnosticar dependencias de Godot
+      - name: Configurar compilación sin SMB y NFS
+        run: |
+          grep -n "PS4_KIT_NETFS" \
+            "$GITHUB_WORKSPACE/ps4-kit/ps4-kit.cmake"
+
+          grep -n "ps4_cmake" \
+            "$GITHUB_WORKSPACE/godot-ps4/platform/ps4/build.sh"
+
+          echo "Se verificará la configuración de red antes del enlazado."
+
+      - name: Compilar Godot PS4
         env:
           PS4_KIT: ${{ github.workspace }}/ps4-kit
           PSB: ${{ runner.temp }}/ps4kit-build
@@ -166,26 +172,28 @@ jobs:
           PS4_MESA_BUILD: ${{ runner.temp }}/ps4kit-build/build/mesa
           JOBS: 2
         run: |
-          echo "=== BUSCANDO REFERENCIAS SMB2 ==="
-          grep -Rni "libsmb2" \
-            "$GITHUB_WORKSPACE/ps4-kit" \
-            "$GITHUB_WORKSPACE/godot-ps4/platform/ps4" \
-            --exclude-dir=.git || true
+          bash platform/ps4/build.sh template_release
+        working-directory: godot-ps4
 
-          echo "=== BUSCANDO REFERENCIAS NFS ==="
-          grep -Rni "libnfs" \
-            "$GITHUB_WORKSPACE/ps4-kit" \
-            "$GITHUB_WORKSPACE/godot-ps4/platform/ps4" \
-            --exclude-dir=.git || true
-
-          echo "=== BIBLIOTECAS DEL SYSROOT ==="
-          find "$PS4_SYSROOT/lib" -maxdepth 1 -type f \
-            -printf '%f\n' | sort
-
-          echo "=== DIAGNOSTICO TERMINADO ==="
-
-      - name: Resultado del diagnostico
+      - name: Comprobar archivos PS4
         run: |
-          echo "Dependencias inspeccionadas."
-          echo "Todavía no se inicia el enlazado de Godot."
-          echo "Revisar el resultado de Diagnosticar dependencias de Godot."
+          OUT="$GITHUB_WORKSPACE/godot-ps4/bin/ps4/template_release"
+
+          test -f "$OUT/eboot.bin"
+          test -f "$OUT/godot.elf"
+          test -f "$OUT/godot.oelf"
+
+          ls -lh "$OUT"
+
+      - name: Guardar compilación Godot
+        uses: actions/upload-artifact@v4
+        with:
+          name: GODOT-PS4-TEMPLATE
+          path: godot-ps4/bin/ps4/template_release/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Resultado
+        run: |
+          echo "GODOT PS4 COMPILADO"
+          echo "EBoot, ELF y OELF comprobados"
