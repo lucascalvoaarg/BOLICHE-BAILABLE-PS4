@@ -19,12 +19,40 @@ jobs:
 
       - name: Instalar dependencias
         run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y curl wget unzip gh pacman-package-manager
 
+      - name: Instalar OpenSSL 1.1
+        run: |
+          set -euo pipefail
+
+          DEB="libssl1.1_1.1.1f-1ubuntu2_amd64.deb"
+
+          for HOST in archive.ubuntu.com nz2.archive.ubuntu.com security.ubuntu.com; do
+            if wget --tries=2 --timeout=30 \
+              -O "$DEB" \
+              "https://${HOST}/ubuntu/pool/main/o/openssl/${DEB}"; then
+              break
+            fi
+            rm -f "$DEB"
+          done
+
+          if [ ! -s "$DEB" ]; then
+            echo "No se pudo descargar OpenSSL 1.1."
+            exit 1
+          fi
+
+          sudo dpkg -i "$DEB"
+
+          ldconfig -p | grep libssl.so.1.1
+
       - name: Configurar PacBrew
         run: |
+          set -euo pipefail
+
           printf '\n[pacbrew]\nSigLevel = Optional TrustAll\nServer = https://pacman.mydedibox.fr/pacbrew/packages/\n' | sudo tee -a /etc/pacman.conf
+
           sudo pacman -Sy --noconfirm
           sudo pacman -S --noconfirm ps4-openorbis ps4-openorbis-portlibs
 
@@ -101,6 +129,8 @@ jobs:
           find "$STAGE" -type f -printf '%P %s bytes\n'
 
       - name: Crear param.sfo
+        env:
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
           set -euo pipefail
 
@@ -142,7 +172,6 @@ jobs:
 
           if [ -z "$TOOL" ]; then
             echo "ERROR: No se encontró create-gp4 para Linux."
-            echo "Archivos disponibles:"
             find "$RUNNER_TEMP/orbis-tools/create-gp4" -type f
             exit 1
           fi
@@ -166,9 +195,9 @@ jobs:
 
           test -s pkg.gp4
 
-          echo "MANIFIESTO GP4 GENERADO"
-
       - name: Construir PKG
+        env:
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
           set -euo pipefail
 
