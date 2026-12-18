@@ -63,6 +63,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          sudo apt-get install -y gh
+
           RUN_ID="$(gh api \
             "repos/$REPO/actions/artifacts?name=PS4-SYSROOT-MESA&per_page=100" \
             --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .workflow_run.id')"
@@ -110,32 +112,6 @@ jobs:
 
           echo "SYSROOT Y MESA RESTAURADOS"
 
-      - name: Diagnosticar Zlib
-        run: |
-          echo "================================"
-          echo "PAQUETES ZLIB EN PACBREW"
-          echo "================================"
-
-          sudo pacman -Sl pacbrew | grep -Ei 'zlib|zlib-ng|libz' || true
-
-          echo "================================"
-          echo "BUSCANDO LIBZ.A EN OPENORBIS"
-          echo "================================"
-
-          find /opt/pacbrew/ps4 -type f \
-            \( -name 'libz.a' -o -name 'zlib.h' \) -print
-
-          echo "================================"
-          echo "BUSCANDO LIBZ.A EN SYSROOT"
-          echo "================================"
-
-          find "$RUNNER_TEMP/ps4kit-build/sysroot" \
-            -type f \( -name 'libz.a' -o -name 'zlib.h' \) -print
-
-          echo "================================"
-          echo "FIN DEL DIAGNOSTICO"
-          echo "================================"
-
       - name: Preparar Zlib
         run: |
           SYSROOT="$RUNNER_TEMP/ps4kit-build/sysroot"
@@ -147,8 +123,7 @@ jobs:
             -type f -name libz.a -print -quit)"
 
           if [ -z "$ZLIB_LIB" ]; then
-            echo "ERROR: Todavía no encontramos libz.a."
-            echo "No iniciaremos una compilación que sabemos que fallará."
+            echo "ERROR: No se encontró libz.a"
             exit 1
           fi
 
@@ -165,18 +140,7 @@ jobs:
           fi
 
           test -f "$SYSROOT/lib/libz.a"
-          ls -lh "$SYSROOT/lib/libz.a"
-
           echo "ZLIB PREPARADA"
-
-      - name: Comprobar herramientas
-        run: |
-          clang-21 --version
-          scons --version
-          cmake --version
-          ninja --version
-          glslangValidator --version
-          test -f /opt/pacbrew/ps4/openorbis/ps4vars.sh
 
       - name: Preparar entorno PS4
         env:
@@ -193,7 +157,7 @@ jobs:
           chmod +x "$PS4_KIT/scripts/"*.sh
           chmod +x "$PS4_KIT/gpu/"*.sh
 
-      - name: Compilar Godot PS4
+      - name: Diagnosticar dependencias de Godot
         env:
           PS4_KIT: ${{ github.workspace }}/ps4-kit
           PSB: ${{ runner.temp }}/ps4kit-build
@@ -202,28 +166,26 @@ jobs:
           PS4_MESA_BUILD: ${{ runner.temp }}/ps4kit-build/build/mesa
           JOBS: 2
         run: |
-          bash platform/ps4/build.sh template_release
-        working-directory: godot-ps4
+          echo "=== BUSCANDO REFERENCIAS SMB2 ==="
+          grep -Rni "libsmb2" \
+            "$GITHUB_WORKSPACE/ps4-kit" \
+            "$GITHUB_WORKSPACE/godot-ps4/platform/ps4" \
+            --exclude-dir=.git || true
 
-      - name: Comprobar archivos PS4
+          echo "=== BUSCANDO REFERENCIAS NFS ==="
+          grep -Rni "libnfs" \
+            "$GITHUB_WORKSPACE/ps4-kit" \
+            "$GITHUB_WORKSPACE/godot-ps4/platform/ps4" \
+            --exclude-dir=.git || true
+
+          echo "=== BIBLIOTECAS DEL SYSROOT ==="
+          find "$PS4_SYSROOT/lib" -maxdepth 1 -type f \
+            -printf '%f\n' | sort
+
+          echo "=== DIAGNOSTICO TERMINADO ==="
+
+      - name: Resultado del diagnostico
         run: |
-          OUT="$GITHUB_WORKSPACE/godot-ps4/bin/ps4/template_release"
-
-          test -f "$OUT/eboot.bin"
-          test -f "$OUT/godot.elf"
-          test -f "$OUT/godot.oelf"
-
-          ls -lh "$OUT"
-
-      - name: Guardar compilación Godot
-        uses: actions/upload-artifact@v4
-        with:
-          name: GODOT-PS4-TEMPLATE
-          path: godot-ps4/bin/ps4/template_release/
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Resultado
-        run: |
-          echo "GODOT PS4 COMPILADO"
-          echo "EBoot, ELF y OELF comprobados"
+          echo "Dependencias inspeccionadas."
+          echo "Todavía no se inicia el enlazado de Godot."
+          echo "Revisar el resultado de Diagnosticar dependencias de Godot."
